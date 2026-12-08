@@ -5,10 +5,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-// RGB565 helper macro
 #define RGB565(r, g, b) ((eadk_color_t)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | ((b) >> 3)))
 
-// Clean modern palette (Physics Blue + NumWorks Amber accents)
 #define COL_BG          RGB565(248, 250, 252)
 #define COL_CARD        RGB565(255, 255, 255)
 #define COL_CARD_ALT    RGB565(241, 245, 249)
@@ -26,7 +24,6 @@
 #define COL_ERR_BG      RGB565(254, 226, 226)
 #define COL_FOOTER_BG   RGB565(226, 232, 240)
 
-// Key events returned by ui_wait_key
 typedef enum {
   UI_KEY_NONE = 0,
   UI_KEY_UP,
@@ -41,7 +38,6 @@ typedef enum {
   UI_KEY_CHAR
 } ui_key_event_t;
 
-// Form field descriptor
 typedef struct {
   const char *label;
   const char *unit;
@@ -49,7 +45,6 @@ typedef struct {
   bool allow_negative;
 } ui_field_t;
 
-// Global flag set if Home is pressed to exit app cleanly
 extern bool g_should_exit;
 
 // Drawing primitives
@@ -64,12 +59,16 @@ void ui_draw_footer(const char *hint);
 ui_key_event_t ui_wait_key(char *out_char);
 void ui_wait_release(void);
 
-// Number formatting & parsing (no -u _printf_float required)
+// Zero-dependency string & number formatting
+void ui_str_reset(char *buf, size_t size);
+void ui_str_cat(char *buf, size_t size, const char *src);
+void ui_str_cat_char(char *buf, size_t size, char c);
+void ui_str_cat_int(char *buf, size_t size, long val);
 void ui_fmt_num(char *buf, size_t size, double val, int max_dec);
 void ui_fmt_sci(char *buf, size_t size, double val);
 bool ui_parse_double(const char *str, double *out);
 
-// Interactive form screen: returns true if user pressed Calculate, false if Back/Home
+// Interactive form screen
 bool ui_run_form(const char *title, const char *subtitle, ui_field_t *fields, int count, const char *action_label);
 
 #endif

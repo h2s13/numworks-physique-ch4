@@ -35,12 +35,10 @@ typedef struct {
   const char *err_msg;
 } oscillo_result_t;
 
-// Pure calculation functions (easily testable)
 void phys_solve_power(power_state_t *st);
 void phys_solve_oscillo(double div_v, double scale_mv, double div_t, double scale_ms,
                         double div_t1, double probe_mv_per_a, oscillo_result_t *res);
 
-// Interactive screens
 void screen_power_solver(void);
 void screen_oscillo_solver(void);
 void screen_max_eff_converter(void);

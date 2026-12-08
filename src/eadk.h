@@ -25,7 +25,6 @@ typedef struct {
   uint16_t height;
 } eadk_rect_t;
 
-// Keyboard
 typedef uint64_t eadk_keyboard_state_t;
 
 typedef enum {
@@ -83,7 +82,6 @@ static inline bool eadk_keyboard_key_down(eadk_keyboard_state_t state, eadk_key_
   return (state >> (uint8_t)key) & 1;
 }
 
-// Display
 #define EADK_SCREEN_WIDTH 320
 #define EADK_SCREEN_HEIGHT 240
 
@@ -93,12 +91,10 @@ void eadk_display_pull_rect(eadk_rect_t rect, eadk_color_t * pixels);
 bool eadk_display_wait_for_vblank(void);
 void eadk_display_draw_string(const char * text, eadk_point_t point, bool large_font, eadk_color_t text_color, eadk_color_t background_color);
 
-// Timing
 void eadk_timing_usleep(uint32_t us);
 void eadk_timing_msleep(uint32_t ms);
 uint64_t eadk_timing_millis(void);
 
-// Misc
 bool eadk_usb_is_plugged(void);
 uint32_t eadk_random(void);
 

@@ -1,6 +1,5 @@
 #include "lessons.h"
 #include "ui.h"
-#include <stdio.h>
 
 typedef struct {
   const char *title;
@@ -107,8 +106,11 @@ void screen_lessons(void) {
 
   for (;;) {
     ui_clear(COL_BG);
-    char badge[24];
-    snprintf(badge, sizeof(badge), "%d/%d", idx + 1, NUM_PAGES);
+    char badge[16];
+    ui_str_reset(badge, sizeof(badge));
+    ui_str_cat_int(badge, sizeof(badge), (long)(idx + 1));
+    ui_str_cat_char(badge, sizeof(badge), '/');
+    ui_str_cat_int(badge, sizeof(badge), (long)NUM_PAGES);
     ui_draw_header(PAGES[idx].title, badge);
 
     ui_draw_box(6, 32, 308, 184, COL_CARD, COL_BORDER);

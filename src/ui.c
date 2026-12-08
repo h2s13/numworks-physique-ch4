@@ -1,11 +1,73 @@
 #include "ui.h"
-#include <math.h>
-#include <stdio.h>
-#include <string.h>
 
 bool g_should_exit = false;
-
 static eadk_keyboard_state_t s_prev_kbd = 0;
+
+static size_t my_strlen(const char *s) {
+  size_t n = 0;
+  if (!s) return 0;
+  while (s[n] != '\0') n++;
+  return n;
+}
+
+static bool my_has_char(const char *s, char c) {
+  for (size_t i = 0; s[i] != '\0'; i++) {
+    if (s[i] == c) return true;
+  }
+  return false;
+}
+
+void ui_str_reset(char *buf, size_t size) {
+  if (size > 0) buf[0] = '\0';
+}
+
+void ui_str_cat(char *buf, size_t size, const char *src) {
+  if (!buf || !src || size == 0) return;
+  size_t len = my_strlen(buf);
+  size_t i = 0;
+  while (src[i] != '\0' && len + 1 < size) {
+    buf[len++] = src[i++];
+  }
+  buf[len] = '\0';
+}
+
+void ui_str_cat_char(char *buf, size_t size, char c) {
+  if (!buf || size == 0) return;
+  size_t len = my_strlen(buf);
+  if (len + 1 < size) {
+    buf[len++] = c;
+    buf[len] = '\0';
+  }
+}
+
+static void cat_ulong(char *buf, size_t size, unsigned long val, int min_digits) {
+  char rev[24];
+  int n = 0;
+  if (val == 0) {
+    rev[n++] = '0';
+  } else {
+    while (val > 0 && n < 22) {
+      rev[n++] = (char)('0' + (val % 10UL));
+      val /= 10UL;
+    }
+  }
+  while (n < min_digits && n < 22) {
+    rev[n++] = '0';
+  }
+  while (n > 0) {
+    ui_str_cat_char(buf, size, rev[--n]);
+  }
+}
+
+void ui_str_cat_int(char *buf, size_t size, long val) {
+  if (val < 0) {
+    ui_str_cat_char(buf, size, '-');
+    unsigned long uv = (unsigned long)(-(val + 1L)) + 1UL;
+    cat_ulong(buf, size, uv, 1);
+  } else {
+    cat_ulong(buf, size, (unsigned long)val, 1);
+  }
+}
 
 void ui_clear(eadk_color_t color) {
   eadk_rect_t r = {0, 0, EADK_SCREEN_WIDTH, EADK_SCREEN_HEIGHT};
@@ -34,7 +96,7 @@ void ui_draw_header(const char *title, const char *right_badge) {
   ui_fill_rect(0, 26, EADK_SCREEN_WIDTH, 2, COL_ACCENT);
   ui_draw_text(title, 8, 5, true, COL_WHITE, COL_HEADER);
   if (right_badge && right_badge[0] != '\0') {
-    size_t len = strlen(right_badge);
+    size_t len = my_strlen(right_badge);
     uint16_t bw = (uint16_t)(len * 7 + 8);
     uint16_t bx = (bw < EADK_SCREEN_WIDTH - 6) ? (uint16_t)(EADK_SCREEN_WIDTH - bw - 4) : 4;
     ui_draw_text(right_badge, bx, 6, false, COL_ACCENT, COL_HEADER);
@@ -104,74 +166,83 @@ ui_key_event_t ui_wait_key(char *out_char) {
 }
 
 void ui_fmt_num(char *buf, size_t size, double val, int max_dec) {
+  ui_str_reset(buf, size);
   if (size == 0) return;
-  if (isnan(val) || isinf(val)) {
-    snprintf(buf, size, "Err");
+
+  // Check NaN or Inf without libm
+  if (val != val || val > 1e30 || val < -1e30) {
+    ui_str_cat(buf, size, "Err");
     return;
   }
   if (max_dec < 0) max_dec = 0;
-  if (max_dec > 6) max_dec = 6;
+  if (max_dec > 5) max_dec = 5;
 
   bool neg = (val < 0.0);
-  double a = fabs(val);
+  double a = neg ? -val : val;
 
-  double scale = 1.0;
-  for (int i = 0; i < max_dec; i++) scale *= 10.0;
-
-  double rounded = floor(a * scale + 0.5);
-  if (rounded == 0.0) neg = false;
-
-  if (a >= 1e9) {
+  if (a >= 1e7) {
     ui_fmt_sci(buf, size, val);
     return;
   }
 
-  unsigned long long scaled = (unsigned long long)rounded;
-  unsigned long long iscale = (unsigned long long)scale;
-  unsigned long long int_part = scaled / iscale;
-  unsigned long long frac_part = scaled % iscale;
+  unsigned long iscale = 1UL;
+  for (int i = 0; i < max_dec; i++) iscale *= 10UL;
 
-  char tmp[64];
-  if (max_dec == 0 || frac_part == 0) {
-    snprintf(tmp, sizeof(tmp), "%s%llu", neg ? "-" : "", int_part);
-  } else {
-    char fbuf[32];
-    snprintf(fbuf, sizeof(fbuf), "%0*llu", max_dec, frac_part);
-    int flen = (int)strlen(fbuf);
+  double d_int = (double)((unsigned long)a);
+  double d_frac = (a - d_int) * (double)iscale + 0.5;
+  unsigned long frac_part = (unsigned long)d_frac;
+  unsigned long int_part = (unsigned long)a;
+  if (frac_part >= iscale) {
+    int_part += 1UL;
+    frac_part -= iscale;
+  }
+  if (int_part == 0UL && frac_part == 0UL) neg = false;
+
+  if (neg) ui_str_cat_char(buf, size, '-');
+  cat_ulong(buf, size, int_part, 1);
+
+  if (max_dec > 0 && frac_part > 0UL) {
+    char fbuf[16];
+    ui_str_reset(fbuf, sizeof(fbuf));
+    cat_ulong(fbuf, sizeof(fbuf), frac_part, max_dec);
+    size_t flen = my_strlen(fbuf);
     while (flen > 0 && fbuf[flen - 1] == '0') {
       fbuf[--flen] = '\0';
     }
-    snprintf(tmp, sizeof(tmp), "%s%llu.%s", neg ? "-" : "", int_part, fbuf);
+    if (flen > 0) {
+      ui_str_cat_char(buf, size, '.');
+      ui_str_cat(buf, size, fbuf);
+    }
   }
-
-  strncpy(buf, tmp, size - 1);
-  buf[size - 1] = '\0';
 }
 
 void ui_fmt_sci(char *buf, size_t size, double val) {
+  ui_str_reset(buf, size);
   if (size == 0) return;
-  if (isnan(val) || isinf(val)) {
-    snprintf(buf, size, "Err");
+  if (val != val || val > 1e30 || val < -1e30) {
+    ui_str_cat(buf, size, "Err");
     return;
   }
   if (val == 0.0) {
-    snprintf(buf, size, "0");
+    ui_str_cat_char(buf, size, '0');
     return;
   }
   bool neg = (val < 0.0);
-  double a = fabs(val);
+  double a = neg ? -val : val;
   int exp10 = 0;
-  while (a >= 10.0 && exp10 < 99) {
+  while (a >= 10.0 && exp10 < 30) {
     a /= 10.0;
     exp10++;
   }
-  while (a < 1.0 && exp10 > -99) {
+  while (a < 1.0 && exp10 > -30) {
     a *= 10.0;
     exp10--;
   }
-  char m[24];
+  char m[16];
   ui_fmt_num(m, sizeof(m), neg ? -a : a, 2);
-  snprintf(buf, size, "%se%d", m, exp10);
+  ui_str_cat(buf, size, m);
+  ui_str_cat_char(buf, size, 'e');
+  ui_str_cat_int(buf, size, (long)exp10);
 }
 
 bool ui_parse_double(const char *str, double *out) {
@@ -236,11 +307,13 @@ bool ui_run_form(const char *title, const char *subtitle, ui_field_t *fields, in
       ui_draw_box(8, y, 304, (uint16_t)(row_h - 3), bg, bd);
       ui_draw_text(fields[i].label, 14, (uint16_t)(y + 4), false, COL_TEXT, bg);
 
-      char disp[32];
+      char disp[24];
+      ui_str_reset(disp, sizeof(disp));
       if (fields[i].buf[0] == '\0') {
-        snprintf(disp, sizeof(disp), "%s", sel ? "_" : "-");
+        ui_str_cat(disp, sizeof(disp), sel ? "_" : "-");
       } else {
-        snprintf(disp, sizeof(disp), "%s%s", fields[i].buf, sel ? "_" : "");
+        ui_str_cat(disp, sizeof(disp), fields[i].buf);
+        if (sel) ui_str_cat_char(disp, sizeof(disp), '_');
       }
 
       ui_draw_text(disp, 178, (uint16_t)(y + 4), false, sel ? COL_SELECT_BD : COL_TEXT, bg);
@@ -259,7 +332,7 @@ bool ui_run_form(const char *title, const char *subtitle, ui_field_t *fields, in
     uint16_t btn_y = (y + 4 < 194) ? (uint16_t)(y + 4) : 194;
     ui_draw_box(55, btn_y, 210, 24, btn_bg, btn_bd);
 
-    size_t alen = strlen(action_label);
+    size_t alen = my_strlen(action_label);
     uint16_t ax = (uint16_t)(160 - (alen * 7) / 2);
     ui_draw_text(action_label, ax, (uint16_t)(btn_y + 5), false, btn_fg, btn_bg);
 
@@ -282,7 +355,7 @@ bool ui_run_form(const char *title, const char *subtitle, ui_field_t *fields, in
       }
     } else if (focus < count) {
       char *b = fields[focus].buf;
-      size_t len = strlen(b);
+      size_t len = my_strlen(b);
       if (ev == UI_KEY_DEL && len > 0) {
         b[len - 1] = '\0';
       } else if (ev == UI_KEY_CLEAR) {
@@ -294,7 +367,7 @@ bool ui_run_form(const char *title, const char *subtitle, ui_field_t *fields, in
             b[1] = '\0';
           }
         } else if (ch == '.') {
-          if (strchr(b, '.') == NULL) {
+          if (!my_has_char(b, '.')) {
             if (len == 0 || (len == 1 && b[0] == '-')) {
               b[len++] = '0';
             }

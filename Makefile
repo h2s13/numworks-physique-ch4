@@ -11,7 +11,7 @@ BUILD_DIR = build
 OUTPUT_DIR = output
 
 SRCS = $(SRC_DIR)/main.c $(SRC_DIR)/ui.c $(SRC_DIR)/physique.c $(SRC_DIR)/lessons.c
-OBJS = $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.o,$(SRCS))
+OBJS = $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.o,$(SRCS)) $(BUILD_DIR)/icon.o
 TARGET = $(OUTPUT_DIR)/physique-ch4.nwa
 
 .PHONY: all clean run
@@ -23,6 +23,9 @@ $(BUILD_DIR):
 
 $(OUTPUT_DIR):
 	mkdir -p $(OUTPUT_DIR)
+
+$(BUILD_DIR)/icon.o: $(SRC_DIR)/icon.png | $(BUILD_DIR)
+	$(NWLINK) png-icon-o $< $@
 
 $(BUILD_DIR)/%.o: $(SRC_DIR)/%.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@

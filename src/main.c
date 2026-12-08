@@ -2,7 +2,6 @@
 #include "lessons.h"
 #include "physique.h"
 #include "ui.h"
-#include <stdio.h>
 
 const char eadk_app_name[] __attribute__((section(".rodata.eadk_app_name"))) = "Physique Ch4";
 const uint32_t eadk_api_level __attribute__((section(".rodata.eadk_api_level"))) = 0;
