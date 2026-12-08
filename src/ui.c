@@ -1,20 +1,62 @@
 #include "ui.h"
 
+static const double PI_CONST = 3.14159265358979323846;
+
 bool g_should_exit = false;
 static eadk_keyboard_state_t s_prev_kbd = 0;
 
-static size_t my_strlen(const char *s) {
+size_t ui_strlen(const char *s) {
   size_t n = 0;
   if (!s) return 0;
   while (s[n] != '\0') n++;
   return n;
 }
 
-static bool my_has_char(const char *s, char c) {
+static bool has_char(const char *s, char c) {
   for (size_t i = 0; s[i] != '\0'; i++) {
     if (s[i] == c) return true;
   }
   return false;
+}
+
+double ui_fabs(double x) {
+  return (x < 0.0) ? -x : x;
+}
+
+double ui_sqrt(double x) {
+  if (x <= 0.0) return 0.0;
+  double g = (x > 1.0) ? x * 0.5 : 1.0;
+  for (int i = 0; i < 20; i++) {
+    g = 0.5 * (g + x / g);
+  }
+  return g;
+}
+
+// Pure C sin(x) via range reduction + Taylor series
+double ui_sin(double x) {
+  double two_pi = 2.0 * PI_CONST;
+  while (x > PI_CONST) x -= two_pi;
+  while (x < -PI_CONST) x += two_pi;
+  // Further fold to [-pi/2, pi/2]
+  if (x > PI_CONST * 0.5) x = PI_CONST - x;
+  else if (x < -PI_CONST * 0.5) x = -PI_CONST - x;
+  double x2 = x * x;
+  double term = x;
+  double sum = x;
+  term *= -x2 / 6.0;    sum += term;
+  term *= -x2 / 20.0;   sum += term;
+  term *= -x2 / 42.0;   sum += term;
+  term *= -x2 / 72.0;   sum += term;
+  term *= -x2 / 110.0;  sum += term;
+  return sum;
+}
+
+// Pure C acos on [0, 1] (Abramowitz & Stegun 4.4.45)
+double ui_acos01(double x) {
+  if (x <= 0.0) return PI_CONST * 0.5;
+  if (x >= 1.0) return 0.0;
+  double p = (((-0.0187293 * x + 0.0742610) * x - 0.2121144) * x + 1.5707288);
+  return ui_sqrt(1.0 - x) * p;
 }
 
 void ui_str_reset(char *buf, size_t size) {
@@ -23,7 +65,7 @@ void ui_str_reset(char *buf, size_t size) {
 
 void ui_str_cat(char *buf, size_t size, const char *src) {
   if (!buf || !src || size == 0) return;
-  size_t len = my_strlen(buf);
+  size_t len = ui_strlen(buf);
   size_t i = 0;
   while (src[i] != '\0' && len + 1 < size) {
     buf[len++] = src[i++];
@@ -33,7 +75,7 @@ void ui_str_cat(char *buf, size_t size, const char *src) {
 
 void ui_str_cat_char(char *buf, size_t size, char c) {
   if (!buf || size == 0) return;
-  size_t len = my_strlen(buf);
+  size_t len = ui_strlen(buf);
   if (len + 1 < size) {
     buf[len++] = c;
     buf[len] = '\0';
@@ -86,6 +128,33 @@ void ui_draw_box(uint16_t x, uint16_t y, uint16_t w, uint16_t h, eadk_color_t bg
   }
 }
 
+void ui_draw_pixel(int x, int y, eadk_color_t color) {
+  if (x < 0 || y < 0 || x >= EADK_SCREEN_WIDTH || y >= EADK_SCREEN_HEIGHT) return;
+  eadk_rect_t r = {(uint16_t)x, (uint16_t)y, 1, 1};
+  eadk_display_push_rect_uniform(r, color);
+}
+
+void ui_draw_line(int x0, int y0, int x1, int y1, eadk_color_t color) {
+  int dx = (x1 > x0) ? (x1 - x0) : (x0 - x1);
+  int sx = (x0 < x1) ? 1 : -1;
+  int dy = (y1 > y0) ? -(y1 - y0) : -(y0 - y1);
+  int sy = (y0 < y1) ? 1 : -1;
+  int err = dx + dy;
+  for (;;) {
+    ui_draw_pixel(x0, y0, color);
+    if (x0 == x1 && y0 == y1) break;
+    int e2 = 2 * err;
+    if (e2 >= dy) { err += dy; x0 += sx; }
+    if (e2 <= dx) { err += dx; y0 += sy; }
+  }
+}
+
+void ui_draw_thick_line(int x0, int y0, int x1, int y1, eadk_color_t color) {
+  ui_draw_line(x0, y0, x1, y1, color);
+  ui_draw_line(x0, y0 + 1, x1, y1 + 1, color);
+  ui_draw_line(x0 + 1, y0, x1 + 1, y1, color);
+}
+
 void ui_draw_text(const char *text, uint16_t x, uint16_t y, bool large, eadk_color_t fg, eadk_color_t bg) {
   eadk_point_t p = {x, y};
   eadk_display_draw_string(text, p, large, fg, bg);
@@ -96,7 +165,7 @@ void ui_draw_header(const char *title, const char *right_badge) {
   ui_fill_rect(0, 26, EADK_SCREEN_WIDTH, 2, COL_ACCENT);
   ui_draw_text(title, 8, 5, true, COL_WHITE, COL_HEADER);
   if (right_badge && right_badge[0] != '\0') {
-    size_t len = my_strlen(right_badge);
+    size_t len = ui_strlen(right_badge);
     uint16_t bw = (uint16_t)(len * 7 + 8);
     uint16_t bx = (bw < EADK_SCREEN_WIDTH - 6) ? (uint16_t)(EADK_SCREEN_WIDTH - bw - 4) : 4;
     ui_draw_text(right_badge, bx, 6, false, COL_ACCENT, COL_HEADER);
@@ -169,7 +238,6 @@ void ui_fmt_num(char *buf, size_t size, double val, int max_dec) {
   ui_str_reset(buf, size);
   if (size == 0) return;
 
-  // Check NaN or Inf without libm
   if (val != val || val > 1e30 || val < -1e30) {
     ui_str_cat(buf, size, "Err");
     return;
@@ -188,10 +256,9 @@ void ui_fmt_num(char *buf, size_t size, double val, int max_dec) {
   unsigned long iscale = 1UL;
   for (int i = 0; i < max_dec; i++) iscale *= 10UL;
 
-  double d_int = (double)((unsigned long)a);
-  double d_frac = (a - d_int) * (double)iscale + 0.5;
-  unsigned long frac_part = (unsigned long)d_frac;
   unsigned long int_part = (unsigned long)a;
+  double d_frac = (a - (double)int_part) * (double)iscale + 0.5;
+  unsigned long frac_part = (unsigned long)d_frac;
   if (frac_part >= iscale) {
     int_part += 1UL;
     frac_part -= iscale;
@@ -205,7 +272,7 @@ void ui_fmt_num(char *buf, size_t size, double val, int max_dec) {
     char fbuf[16];
     ui_str_reset(fbuf, sizeof(fbuf));
     cat_ulong(fbuf, sizeof(fbuf), frac_part, max_dec);
-    size_t flen = my_strlen(fbuf);
+    size_t flen = ui_strlen(fbuf);
     while (flen > 0 && fbuf[flen - 1] == '0') {
       fbuf[--flen] = '\0';
     }
@@ -332,7 +399,7 @@ bool ui_run_form(const char *title, const char *subtitle, ui_field_t *fields, in
     uint16_t btn_y = (y + 4 < 194) ? (uint16_t)(y + 4) : 194;
     ui_draw_box(55, btn_y, 210, 24, btn_bg, btn_bd);
 
-    size_t alen = my_strlen(action_label);
+    size_t alen = ui_strlen(action_label);
     uint16_t ax = (uint16_t)(160 - (alen * 7) / 2);
     ui_draw_text(action_label, ax, (uint16_t)(btn_y + 5), false, btn_fg, btn_bg);
 
@@ -355,7 +422,7 @@ bool ui_run_form(const char *title, const char *subtitle, ui_field_t *fields, in
       }
     } else if (focus < count) {
       char *b = fields[focus].buf;
-      size_t len = my_strlen(b);
+      size_t len = ui_strlen(b);
       if (ev == UI_KEY_DEL && len > 0) {
         b[len - 1] = '\0';
       } else if (ev == UI_KEY_CLEAR) {
@@ -367,7 +434,7 @@ bool ui_run_form(const char *title, const char *subtitle, ui_field_t *fields, in
             b[1] = '\0';
           }
         } else if (ch == '.') {
-          if (!my_has_char(b, '.')) {
+          if (!has_char(b, '.')) {
             if (len == 0 || (len == 1 && b[0] == '-')) {
               b[len++] = '0';
             }

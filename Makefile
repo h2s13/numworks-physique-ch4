@@ -10,7 +10,7 @@ SRC_DIR = src
 BUILD_DIR = build
 OUTPUT_DIR = output
 
-SRCS = $(SRC_DIR)/main.c $(SRC_DIR)/ui.c $(SRC_DIR)/physique.c $(SRC_DIR)/lessons.c
+SRCS = $(SRC_DIR)/main.c $(SRC_DIR)/ui.c $(SRC_DIR)/physique.c $(SRC_DIR)/oscillo_guide.c $(SRC_DIR)/lessons.c
 OBJS = $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.o,$(SRCS)) $(BUILD_DIR)/icon.o
 TARGET = $(OUTPUT_DIR)/physique-ch4.nwa
 
